@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Playloom คลังเกมบนเบราว์เซอร์">
+<title>Playloom — คลังเกม</title>
+<link rel="stylesheet" href="./style.css">
+<script src="./games.js" defer></script>
+<script src="./app.js" defer></script>
+</head>
+<body>
+<header><div class="bar"><a class="logo" href="./"><b>✦</b> PLAYLOOM</a><label class="search"><span aria-hidden="true">⌕</span><input type="search" id="search" aria-label="ค้นหาเกม" placeholder="ค้นหาชื่อเกม"></label></div></header>
+<main>
+<section class="hero"><div><p class="eyebrow">PLAYLOOM ARCADE</p><h1>คลังเกม<br><em>บนเบราว์เซอร์</em></h1><a class="primary" href="#catalog">ดูคลังเกม</a></div><div class="art" aria-hidden="true"><i></i><i></i><i></i><strong>✦</strong></div></section>
+<section id="catalog" aria-labelledby="catalog-title">
+<div class="section-head"><h2 id="catalog-title">คลังเกม</h2><output id="count" aria-live="polite">0 เกม</output></div>
+<nav id="categories" aria-label="หมวดเกม"></nav>
+<div id="results" class="grid"></div>
+<div id="empty" class="empty"><span aria-hidden="true">◇</span><h3 id="empty-title">ยังไม่มีเกมในคลัง</h3><p id="empty-detail">เกมที่เพิ่มเข้ามาจะแสดงที่นี่</p></div>
+</section>
+</main>
+<footer>PLAYLOOM</footer>
+<dialog id="player" aria-labelledby="game-title"><div class="player-bar"><h2 id="game-title"></h2><button id="close" type="button">ปิดเกม</button></div><iframe id="frame" title="หน้าต่างเกม" allow="fullscreen" allowfullscreen></iframe></dialog>
+</body>
+</html>
