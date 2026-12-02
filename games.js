@@ -3,6 +3,6 @@ const games = [
   {
     title: "ผู้กล้าผจญภัย",
     category: "ผจญภัย",
-    url: "./games/my-game/ผู้กล้าผจญภัย 3D"
+    url: "./game/my-game/ผู้กล้าผจญภัย 3D.html"
   }
 ];
