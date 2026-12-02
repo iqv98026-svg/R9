@@ -1,8 +1,8 @@
 // เพิ่มข้อมูลเกมตามตัวอย่างใน README.md
 const games = [
   {
-    title: "เกมแรกของฉัน",
+    title: "ผู้กล้าผจญภัย",
     category: "ผจญภัย",
-    url: "./games/my-game/index.html"
+    url: "./games/my-game/ผู้กล้าผจญภัย 3D"
   }
 ];
