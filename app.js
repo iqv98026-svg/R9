@@ -66,3 +66,11 @@ search.addEventListener("input", render);
 byId("close").addEventListener("click", () => player.close());
 player.addEventListener("close", () => frame.removeAttribute("src"));
 render();
+
+byId("fullscreen").addEventListener("click", async () => {
+  try {
+    await frame.requestFullscreen();
+  } catch {
+    window.open(frame.src, "_blank", "noopener");
+  }
+});
