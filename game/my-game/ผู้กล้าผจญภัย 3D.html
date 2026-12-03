@@ -28,6 +28,187 @@ button.on{background:#c9962b;color:#201;border-color:#f3d27a}
 <div id="view"><div id="hud"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
+/* ===== ระบบห้องออนไลน์แบบ P2P (WebRTC ผ่าน PeerJS) =====
+   ใช้เมื่อเกมเปิดนอก claude.ai (เช่นเว็บคลังเกมบน GitHub Pages) ไม่ต้องมีเซิร์ฟเวอร์ของตัวเอง
+   - เครื่อง "โฮสต์" ทำหน้าที่เป็นห้อง (relay) ให้ผู้เล่นคนอื่นต่อเข้ามา
+   - PeerJS Cloud (ฟรี) ใช้ช่วยให้เครื่องหากันเจอเท่านั้น ข้อมูลเกมวิ่งตรงระหว่างผู้เล่น (WebRTC)
+   - ตั้งค่าเซิร์ฟเวอร์ PeerJS ของตัวเองได้ที่ window.GAME_PEER_OPTS (เช่น {host:'...',port:443,secure:true,path:'/'}) */
+(function () {
+  'use strict';
+  var ERR = {
+    no_room: 'ไม่พบห้องนี้ (รหัสผิด หรือโฮสต์ปิดห้องไปแล้ว)',
+    room_taken: 'รหัสห้องซ้ำ ลองสร้างห้องใหม่อีกครั้ง',
+    room_full: 'ห้องเต็มแล้ว',
+    timeout: 'เชื่อมต่อไม่สำเร็จ (หมดเวลา) เครือข่ายอาจบล็อกการเชื่อมต่อโดยตรง ลองเครือข่ายอื่น',
+    peerjs_load_failed: 'โหลดระบบเชื่อมต่อไม่สำเร็จ ตรวจสอบอินเทอร์เน็ต',
+    network: 'ติดต่อเซิร์ฟเวอร์กลางของ PeerJS ไม่ได้ในขณะนี้ ลองใหม่ภายหลัง',
+    'server-error': 'ติดต่อเซิร์ฟเวอร์กลางของ PeerJS ไม่ได้ในขณะนี้ ลองใหม่ภายหลัง',
+    'socket-error': 'ติดต่อเซิร์ฟเวอร์กลางของ PeerJS ไม่ได้ในขณะนี้ ลองใหม่ภายหลัง',
+    'browser-incompatible': 'เบราว์เซอร์นี้ไม่รองรับ WebRTC'
+  };
+  window.joinErr = function (e) {
+    var c = (e && e.code) || 'unknown';
+    return 'เข้าห้องไม่ได้: ' + (ERR[c] || c);
+  };
+  if (window.claude) return;   // เปิดใน claude.ai: ใช้ระบบห้องของแพลตฟอร์มตามเดิม
+
+  var BAD = { '__proto__': 1, constructor: 1, prototype: 1 };
+  var TOPIC = /^[a-z][a-z0-9_.-]{0,47}$/;
+  var MAX_MEMBERS = 16;
+
+  function loadPeer() {
+    return new Promise(function (resolve, reject) {
+      if (window.Peer) return resolve();
+      var urls = ['https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
+                  'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'], i = 0;
+      (function next() {
+        if (i >= urls.length) return reject({ code: 'peerjs_load_failed' });
+        var s = document.createElement('script');
+        s.src = urls[i++];
+        s.onload = function () { window.Peer ? resolve() : next(); };
+        s.onerror = next;
+        document.head.appendChild(s);
+      })();
+    });
+  }
+
+  function rid() { return 'c' + Math.random().toString(36).slice(2, 12); }
+
+  // ฝั่งห้อง (ตัวที่เกมเรียกใช้) – ส่งข้อความผ่าน sendFn
+  function makeRoom(name, sendFn) {
+    var id = null, peers = [], handlers = {}, pcb = [], onWelcome = null, onLeave = null;
+    function info(p) { return { peer: p, by: null, isMe: p === id, sameTab: p === id, kind: 'viewer', guest: false }; }
+    var room = {
+      name: name,
+      emit: function (tp, data) { sendFn({ t: 'emit', tp: tp, data: data }); return Promise.resolve(); },
+      on: function (tp, h) {
+        (handlers[tp] = handlers[tp] || []).push(h);
+        return function () { handlers[tp] = (handlers[tp] || []).filter(function (x) { return x !== h; }); };
+      },
+      presence: function (patch) { sendFn({ t: 'pres', patch: patch }); return Promise.resolve(); },
+      peers: function () { return peers; },
+      onPeers: function (fn) { pcb.push(fn); fn(peers); return function () { pcb = pcb.filter(function (x) { return x !== fn; }); }; },
+      connected: function () { return true; },
+      leave: function () { if (onLeave) onLeave(); return Promise.resolve(); }
+    };
+    function onMsg(m) {
+      if (!m || typeof m.t !== 'string') return;
+      if (m.t === 'welcome') { id = m.id; if (onWelcome) onWelcome(room); }
+      else if (m.t === 'peers') {
+        peers = (m.list || []).map(function (p) { var o = info(p.peer); o.presence = p.presence || {}; o.updatedAt = Date.now(); return o; });
+        pcb.slice().forEach(function (f) { try { f(peers); } catch (x) { console.error(x); } });
+      } else if (m.t === 'ev') {
+        (handlers[m.tp] || []).slice().forEach(function (h) {
+          try { var o = info(m.peer); o.topic = m.tp; o.data = m.data; h(o); } catch (x) { console.error(x); }
+        });
+      }
+    }
+    return { room: room, onMsg: onMsg, setWelcome: function (f) { onWelcome = f; }, setLeave: function (f) { onLeave = f; }, clear: function () { peers = []; } };
+  }
+
+  // ห้องกลางที่รันในเบราว์เซอร์ของโฮสต์ (หน้าที่เดียวกับ server.js)
+  function makeHub() {
+    var m = new Map(), dirty = false;
+    var timer = setInterval(function () {
+      if (!dirty) return; dirty = false;
+      var list = []; m.forEach(function (x) { list.push({ peer: x.id, presence: x.presence }); });
+      var msg = { t: 'peers', list: list };
+      m.forEach(function (x) { x.send(msg); });
+    }, 66);
+    return {
+      add: function (x) { m.set(x.id, x); dirty = true; },
+      del: function (id) { if (m.delete(id)) dirty = true; },
+      size: function () { return m.size; },
+      stop: function () { clearInterval(timer); },
+      handle: function (x, msg) {
+        if (!msg || typeof msg.t !== 'string') return;
+        if (msg.t === 'pres' && msg.patch && typeof msg.patch === 'object' && !Array.isArray(msg.patch)) {
+          var ks = Object.keys(msg.patch);
+          for (var i = 0; i < ks.length; i++) if (!BAD[ks[i]]) x.presence[ks[i]] = msg.patch[ks[i]];
+          dirty = true;
+        } else if (msg.t === 'emit') {
+          var tp = String(msg.tp || '');
+          if (!TOPIC.test(tp)) return;
+          var ev = { t: 'ev', peer: x.id, tp: tp, data: msg.data === undefined ? null : msg.data };
+          try { if (JSON.stringify(ev).length > 16384) return; } catch (e) { return; }
+          m.forEach(function (y) { y.send(ev); });
+        }
+      }
+    };
+  }
+
+  function join(name, opts) {
+    var host = !!(opts && opts.host);
+    var code = String(name).replace(/^cg-/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    var hubId = 'cgrm-' + code;
+    return loadPeer().then(function () {
+      return new Promise(function (resolve, reject) {
+        var done = false, peer = null, popts = window.GAME_PEER_OPTS || {};
+        var timer = setTimeout(function () { fail('timeout'); }, 15000);
+        function fail(c) { if (done) return; done = true; clearTimeout(timer); try { peer && peer.destroy(); } catch (e) {} reject({ code: c }); }
+        function ok(r) { if (done) return; done = true; clearTimeout(timer); resolve(r); }
+
+        if (host) {
+          var hub = makeHub(), myId = rid(), local = { id: myId, presence: {}, send: null };
+          var rr = makeRoom(name, function (msg) { hub.handle(local, msg); });
+          local.send = function (o) { rr.onMsg(o); };
+          peer = new window.Peer(hubId, popts);
+          rr.setLeave(function () { hub.stop(); try { peer.destroy(); } catch (e) {} });
+          peer.on('open', function () { hub.add(local); rr.onMsg({ t: 'welcome', id: myId }); ok(rr.room); });
+          peer.on('connection', function (conn) {
+            var mem = { id: rid(), presence: {}, send: function (o) { try { if (conn.open) conn.send(o); } catch (e) {} } };
+            var joined = false, tokens = 200, last = Date.now();
+            conn.on('data', function (d) {
+              var now = Date.now(); tokens = Math.min(240, tokens + (now - last) / 1000 * 160); last = now;
+              if (tokens < 1) return; tokens -= 1;
+              if (!d || typeof d.t !== 'string') return;
+              if (!joined) {
+                if (d.t !== 'join') return;
+                if (hub.size() >= MAX_MEMBERS) { try { conn.send({ t: 'err', code: 'room_full' }); } catch (e) {} setTimeout(function () { try { conn.close(); } catch (e) {} }, 200); return; }
+                joined = true; hub.add(mem); mem.send({ t: 'welcome', id: mem.id }); return;
+              }
+              if (d.t === 'leave') { try { conn.close(); } catch (e) {} return; }
+              hub.handle(mem, d);
+            });
+            conn.on('close', function () { hub.del(mem.id); });
+            conn.on('error', function () { hub.del(mem.id); });
+          });
+          peer.on('error', function (e) {
+            var t = e && e.type;
+            if (!done) fail(t === 'unavailable-id' ? 'room_taken' : (t || 'peer_error'));
+            else console.warn('peer error', t);
+          });
+        } else {
+          var conn = null;
+          var cr = makeRoom(name, function (msg) { if (conn && conn.open) conn.send(msg); });
+          cr.setWelcome(function (room) { ok(room); });
+          peer = new window.Peer(popts);
+          cr.setLeave(function () { try { conn && conn.send({ t: 'leave' }); } catch (e) {} try { conn && conn.close(); } catch (e) {} try { peer.destroy(); } catch (e) {} });
+          peer.on('open', function () {
+            conn = peer.connect(hubId, { serialization: 'json', reliable: true });
+            conn.on('open', function () { conn.send({ t: 'join' }); });
+            conn.on('data', function (d) {
+              if (d && d.t === 'err') { fail(d.code || 'error'); return; }
+              cr.onMsg(d);
+            });
+            conn.on('close', function () { cr.clear(); });
+            conn.on('error', function () { cr.clear(); });
+          });
+          peer.on('error', function (e) {
+            var t = e && e.type;
+            if (!done) fail(t === 'peer-unavailable' ? 'no_room' : (t || 'peer_error'));
+          });
+        }
+      });
+    });
+  }
+
+  var api = { join: join };
+  window.claude = { use: function (n) { return Promise.resolve(n === 'room' ? api : null); } };
+})();
+
+</script>
+<script>
 let RNG=null;const PI=Math.PI,R=()=>RNG?RNG():Math.random(),rc=a=>a[Math.floor(R()*a.length)];
 const view=document.getElementById('view'),hud=document.getElementById('hud');
 const ren=new THREE.WebGLRenderer({antialias:true});ren.shadowMap.enabled=true;view.appendChild(ren.domElement);
@@ -387,9 +568,9 @@ pmRow.append(bigBtn('🎮 เล่นคนเดียว','เลือกร
 pmEl.append(nickEl,pmRow,codeEl,pmMsgEl);
 const ptEl=document.createElement('div');ptEl.style.cssText='position:absolute;left:10px;bottom:10px;background:#000a;border-radius:8px;padding:6px 10px;font-size:12px;line-height:1.4;z-index:3;display:none;pointer-events:none';view.appendChild(ptEl);
 async function mpConnect(isHost,code){const cl=(typeof claude!=='undefined')?claude:null;let room=null;try{room=cl?await cl.use('room'):null}catch(e){}
-if(!room){pmMsg('โหมดออนไลน์ใช้ไม่ได้ในหน้านี้ (ต้องเปิดผ่าน claude.ai โดยมีสิทธิ์เข้าถึงและเป็นผู้ร่วมแก้ไข)');return false}
+if(!room){pmMsg('โหมดออนไลน์ใช้ไม่ได้ในหน้านี้ (โหลดระบบเชื่อมต่อไม่สำเร็จ)');return false}
 if(isHost)code=Math.random().toString(36).replace(/[^a-z0-9]/g,'').slice(0,4).padEnd(4,'x');
-let nr;try{nr=await room.join('cg-'+code)}catch(e){pmMsg('เข้าห้องไม่ได้: '+((e&&e.code)||'unknown'));return false}
+let nr=null;for(let tr=0;tr<3&&!nr;tr++){try{nr=await room.join('cg-'+code,{host:isHost})}catch(e){if(isHost&&e&&e.code==='room_taken'&&tr<2){code=Math.random().toString(36).replace(/[^a-z0-9]/g,'').slice(0,4).padEnd(4,'x');continue}pmMsg(typeof joinErr==='function'?joinErr(e):'เข้าห้องไม่ได้');return false}}
 MP.room=nr;MP.host=isHost;MP.code=code;MP.col=Math.floor(Math.random()*6);MP.nick=(nickEl.value||'').replace(/[<>&]/g,'').trim().slice(0,12)||('ผู้เล่น'+(1+Math.floor(Math.random()*99)));MP.known={};MP.hs=performance.now();
 nr.on('snap',onSnap);nr.on('hit',onHit);nr.on('dmg',onDmgMsg);nr.on('kill',onKill);nr.on('wave',onWave);nr.on('clr',onClr);nr.on('stage',onStage);nr.on('rock',onRock);
 nr.presence({n:MP.nick,hst:isHost?1:0,x:0,z:0,hp:100,mx:100,c:MP.col}).catch(()=>{});
