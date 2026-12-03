@@ -9,6 +9,6 @@ const games = [
     title: "CRASH:TAKEDOWN",
     category: "แข่งรถ",
     url: "./game/my-game/CRASHTAKEDOWN.html",
-    cover: "./game/my-game/cover2.png"
+    cover: "./game/my-game/cover2.jpg"
   }
 ];
