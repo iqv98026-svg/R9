@@ -3,6 +3,14 @@ const games = [
     title: "ผู้กล้าผจญภัย 3D",
     category: "ผจญภัย",
     url: "./game/my-game/ผู้กล้าผจญภัย 3D.html",
-    cover: "./game/my-game/cover.png"
+    cover: "./game/my-game/cover1.png"
   }
 ];
+{
+    title: "CRASH:TAKEDOWN",
+    category: "ผจญภัย",
+    url: "./game/my-game/CRASHTAKEDOWN.html",
+    cover: "./game/my-game/cover2.png"
+  }
+];
+
