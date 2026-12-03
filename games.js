@@ -13,7 +13,7 @@ const games = [
   },
    {
     title: "Dead Shift",
-    category: "แอ็คชั่น",
+    category: "แอ็กชัน",
     url: "./game/my-game/Dead Shift.html",
     cover: "./game/my-game/cover3.png"
   }
