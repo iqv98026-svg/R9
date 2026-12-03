@@ -20,7 +20,7 @@ const games = [
   {
     title: "Iron Reborn",
     category: "แอ็กชัน",
-    url: "./game/my-game/Iron Reborn.html",
+    url: "./game/my-game/Iron Realm.html",
     cover: "./game/my-game/cover4.jpg"
   },
   {
