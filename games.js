@@ -16,5 +16,17 @@ const games = [
     category: "แอ็กชัน",
     url: "./game/my-game/Dead Shift.html",
     cover: "./game/my-game/cover3.png"
+  },
+  {
+    title: "Iron Reborn",
+    category: "แอ็กชัน",
+    url: "./game/my-game/Iron Reborn.html",
+    cover: "./game/my-game/cover4.jpg"
+  },
+  {
+    title: "Soul:Drain",
+    category: "ผจญภัย",
+    url: "./game/my-game/Soul_Drain.html",
+    cover: "./game/my-game/cover5.jpg"
   }
 ];
