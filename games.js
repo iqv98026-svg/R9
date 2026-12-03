@@ -10,5 +10,11 @@ const games = [
     category: "แข่งรถ",
     url: "./game/my-game/CRASHTAKEDOWN.html",
     cover: "./game/my-game/cover2.jpg"
+  },
+   {
+    title: "Dead Shift",
+    category: "ผจญภัย",
+    url: "./game/my-game/Dead Shift.html",
+    cover: "./game/my-game/cover3.png"
   }
 ];
