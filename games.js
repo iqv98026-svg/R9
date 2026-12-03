@@ -28,5 +28,11 @@ const games = [
     category: "ผจญภัย",
     url: "./game/my-game/Soul_Drain.html",
     cover: "./game/my-game/cover5.jpg"
+  },
+    {
+    title: "Bangkok Dead Nights",
+    category: "แอ็กชัน",
+    url: "./game/my-game/Iron Bangkok Dead Nights.html",
+    cover: "./game/my-game/cover6.jpg"
   }
 ];
